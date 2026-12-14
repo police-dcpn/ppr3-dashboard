@@ -7546,7 +7546,8 @@
         showSuspectNames: false
       },
       charts: { province: null, monthly: null, level: null },
-      isSyncing: false
+      syncingTopics: { conspiracy: false, investigation: false },
+      syncedTopics: { conspiracy: false, investigation: false }
     };
 
 
@@ -7696,8 +7697,24 @@
 
       if (isConspiracy) {
         renderAllConspiracySections();
+        updateSyncBadges(
+          state.syncedTopics.conspiracy ? 'ซิงก์ข้อมูลสดสำเร็จ' : 'กำลังซิงก์ข้อมูลล่าสุด...',
+          state.data.asOf,
+          true
+        );
+        if (!state.syncedTopics.conspiracy && !state.syncingTopics.conspiracy) {
+          syncLiveGoogleSheets({ silent: true, targetTopic: 'conspiracy' });
+        }
       } else if (isInv) {
         renderAllInvestigationSections();
+        updateSyncBadges(
+          state.syncedTopics.investigation ? 'ซิงก์ข้อมูลสดสำเร็จ' : 'กำลังซิงก์ข้อมูลล่าสุด...',
+          state.invData.asOf,
+          true
+        );
+        if (!state.syncedTopics.investigation && !state.syncingTopics.investigation) {
+          syncInvestigationSheet({ silent: true });
+        }
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -8418,16 +8435,27 @@
       return s;
     }
 
-    async function syncLiveGoogleSheets() {
-      if (state.activeTopicId === 'investigation') {
-        await syncInvestigationSheet();
+    function refreshSyncSpinner() {
+      const icon = document.getElementById('topSyncIcon');
+      if (!icon) return;
+      const busy = state.syncingTopics.conspiracy || state.syncingTopics.investigation;
+      icon.classList.toggle('animate-spin', busy);
+    }
+
+    async function syncLiveGoogleSheets(opts = {}) {
+      const silent = !!(opts && opts.silent);
+      const target = (opts && opts.targetTopic) || state.activeTopicId;
+      if (target === 'investigation') {
+        await syncInvestigationSheet({ silent });
         return;
       }
 
-      if (state.isSyncing) return;
-      state.isSyncing = true;
-      const icon = document.getElementById('topSyncIcon');
-      icon.classList.add('animate-spin');
+      if (state.syncingTopics.conspiracy) return;
+      state.syncingTopics.conspiracy = true;
+      refreshSyncSpinner();
+      if (state.activeTopicId === 'conspiracy') {
+        updateSyncBadges('กำลังซิงก์ข้อมูลสด...', state.data.asOf, true);
+      }
 
       try {
         const [summaryRows, caseRows] = await Promise.all([
@@ -8537,16 +8565,21 @@
         const now = new Date();
         const timeStr = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
         state.data.asOf = `ซิงก์สดเมื่อ ${timeStr} น.`;
-        updateSyncBadges('ซิงก์ข้อมูลสดสำเร็จ', state.data.asOf, true);
+        state.syncedTopics.conspiracy = true;
         populateFilterDropdowns();
-        renderAllConspiracySections();
-        showToast(`ซิงก์ข้อมูลล่าสุดสำเร็จ (${state.data.cases.length} คดี, ${state.data.stations.length} สถานี)`);
+        if (state.activeTopicId === 'conspiracy') {
+          updateSyncBadges('ซิงก์ข้อมูลสดสำเร็จ', state.data.asOf, true);
+          renderAllConspiracySections();
+          showToast(`อัปเดตข้อมูลล่าสุดแล้ว (${state.data.cases.length} คดี, ${state.data.stations.length} สถานี)`);
+        }
       } catch (err) {
-        updateSyncBadges('ใช้ข้อมูลสำรองล่าสุด', state.data.asOf, false);
-        showToast('ไม่สามารถเชื่อมต่อ Google Sheets สดได้ในขณะนี้ — แสดงข้อมูลล่าสุดที่บันทึกไว้แทน');
+        if (state.activeTopicId === 'conspiracy') {
+          updateSyncBadges('ใช้ข้อมูลสำรองล่าสุด', state.data.asOf, false);
+          if (!silent) showToast('ไม่สามารถเชื่อมต่อ Google Sheets สดได้ในขณะนี้ — แสดงข้อมูลล่าสุดที่บันทึกไว้แทน');
+        }
       } finally {
-        state.isSyncing = false;
-        icon.classList.remove('animate-spin');
+        state.syncingTopics.conspiracy = false;
+        refreshSyncSpinner();
       }
     }
 
@@ -8961,11 +8994,14 @@
       `).join('');
     }
 
-    async function syncInvestigationSheet() {
-      if (state.isSyncing) return;
-      state.isSyncing = true;
-      const icon = document.getElementById('topSyncIcon');
-      icon.classList.add('animate-spin');
+    async function syncInvestigationSheet(opts = {}) {
+      const silent = !!(opts && opts.silent);
+      if (state.syncingTopics.investigation) return;
+      state.syncingTopics.investigation = true;
+      refreshSyncSpinner();
+      if (state.activeTopicId === 'investigation') {
+        updateSyncBadges('กำลังซิงก์ข้อมูลสด...', state.invData.asOf, true);
+      }
       try {
         const [rows, natRows] = await Promise.all([
           fetchGvizSheet(state.invData.sheetId, state.invData.summarySheet),
@@ -9029,18 +9065,23 @@
           const now = new Date();
           const tStr = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
           state.invData.asOf = `ซิงก์สดเมื่อ ${tStr} น.`;
-          updateSyncBadges('ซิงก์ข้อมูลสดสำเร็จ', state.invData.asOf, true);
-          renderAllInvestigationSections();
-          showToast(`ซิงก์ข้อมูล กก.สืบสวน สำเร็จ (${parsedUnits.length} หน่วย)`);
+          state.syncedTopics.investigation = true;
+          if (state.activeTopicId === 'investigation') {
+            updateSyncBadges('ซิงก์ข้อมูลสดสำเร็จ', state.invData.asOf, true);
+            renderAllInvestigationSections();
+            showToast(`อัปเดตข้อมูล กก.สืบสวน ล่าสุดแล้ว (${parsedUnits.length} หน่วย)`);
+          }
         } else {
           throw new Error('ไม่พบแถวข้อมูลหน่วย');
         }
       } catch (err) {
-        updateSyncBadges('ใช้ข้อมูลสำรองล่าสุด', state.invData.asOf, false);
-        showToast('ไม่สามารถเชื่อมต่อชีต กก.สืบสวน สดได้ — แสดงข้อมูลล่าสุดที่บันทึกไว้แทน');
+        if (state.activeTopicId === 'investigation') {
+          updateSyncBadges('ใช้ข้อมูลสำรองล่าสุด', state.invData.asOf, false);
+          if (!silent) showToast('ไม่สามารถเชื่อมต่อชีต กก.สืบสวน สดได้ — แสดงข้อมูลล่าสุดที่บันทึกไว้แทน');
+        }
       } finally {
-        state.isSyncing = false;
-        icon.classList.remove('animate-spin');
+        state.syncingTopics.investigation = false;
+        refreshSyncSpinner();
       }
     }
 
@@ -9050,7 +9091,7 @@
       document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
       document.getElementById('drawerBackdrop').addEventListener('click', closeDrawer);
 
-      document.getElementById('topSyncBtn').addEventListener('click', syncLiveGoogleSheets);
+      document.getElementById('topSyncBtn').addEventListener('click', () => syncLiveGoogleSheets({ silent: false }));
 
       document.getElementById('chartModeCount').addEventListener('click', () => {
         state.chartMode = 'count';
@@ -9191,6 +9232,7 @@
       populateFilterDropdowns();
       initEvents();
       selectTopic('conspiracy');
+      syncInvestigationSheet({ silent: true });
     });
   </script>
 </body>
