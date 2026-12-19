@@ -122,8 +122,8 @@
       </div>
     </div>
 
-    <!-- 3 Executive Dashboard Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+    <!-- 4 Executive Dashboard Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
 
       <!-- Card 1: จับกุม กก.สืบสวน 2570 -->
       <a href="investigation.html" class="portal-card fade-up rounded-2xl p-6 flex flex-col justify-between group" style="animation-delay: 0.04s">
@@ -202,7 +202,7 @@
             <div class="icon-3d w-13 h-13 p-3 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center">
               <i data-lucide="landmark" class="w-6 h-6"></i>
             </div>
-            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">เรื่องที่ 3 • ใหม่</span>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">เรื่องที่ 3</span>
           </div>
 
           <h3 class="mt-4 text-lg font-extrabold text-slate-900 group-hover:text-emerald-700 transition-colors">
@@ -225,6 +225,41 @@
         <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-sm font-bold text-[#0F294A] group-hover:text-emerald-700">
           <span>เปิดแดชบอร์ด</span>
           <span class="w-8 h-8 rounded-full bg-slate-100 group-hover:bg-emerald-600 group-hover:text-white flex items-center justify-center transition-colors">
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </span>
+        </div>
+      </a>
+
+      <!-- Card 4: การจับกุมคดียาเสพติดรายสำคัญ 2570 -->
+      <a href="major_cases.html" class="portal-card fade-up rounded-2xl p-6 flex flex-col justify-between group" style="animation-delay: 0.22s">
+        <div>
+          <div class="flex items-start justify-between gap-3">
+            <div class="icon-3d w-13 h-13 p-3 rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 text-white flex items-center justify-center">
+              <i data-lucide="siren" class="w-6 h-6"></i>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80">เรื่องที่ 4 • ใหม่</span>
+          </div>
+
+          <h3 class="mt-4 text-lg font-extrabold text-slate-900 group-hover:text-rose-700 transition-colors">
+            คดียาเสพติดรายสำคัญ 2570
+          </h3>
+          <p class="mt-1.5 text-xs text-slate-500 leading-relaxed">
+            ติดตามคดียาเสพติดรายสำคัญครบ 9 หน่วย พร้อมแผนที่พิกัดจุดจับกุม GPS ยอดของกลางยาบ้า-ไอซ์-เคตามีน เงื่อนไขเครือข่าย และลิงก์เปิดบันทึกจับกุม
+          </p>
+
+          <!-- Live Metric Preview -->
+          <div class="mt-4 rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
+            <div class="text-[11px] text-slate-500 font-medium">ผลการจับกุม / ตรวจยึดรายสำคัญสะสม</div>
+            <div class="mt-1 flex items-baseline justify-between gap-2">
+              <span id="card4Val" class="text-xl font-extrabold text-rose-800 tabular-nums">65 คดี (84 ราย)</span>
+              <span id="card4Sub" class="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 tabular-nums">ยาบ้า 39.73 ล้านเม็ด</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-sm font-bold text-[#0F294A] group-hover:text-rose-700">
+          <span>เปิดแดชบอร์ด</span>
+          <span class="w-8 h-8 rounded-full bg-slate-100 group-hover:bg-rose-600 group-hover:text-white flex items-center justify-center transition-colors">
             <i data-lucide="arrow-right" class="w-4 h-4"></i>
           </span>
         </div>
@@ -319,6 +354,22 @@
         if (sum > 0) {
           document.getElementById('card3Val').textContent = `${(sum / 1e6).toFixed(2)} ล้านบาท`;
           document.getElementById('card3Pct').textContent = `${((sum * 100) / 500000000).toFixed(2)}%`;
+          ok++;
+        }
+      } catch (e) {}
+      try {
+        const mrows = await fetchGviz('1tAwv9DkRgePwZ4nOqGrXU-H6pG6hxgWgKB7rGSOVgGk', 'ชีต1');
+        let cCnt = 0, sCnt = 0, yabaSum = 0;
+        for (let i = 0; i < mrows.length; i++) {
+          const r = mrows[i];
+          if (!r || !r[4] || String(r[0] || '').trim() === 'วันที่' || String(r[4]).includes('ระบุหน่วย')) continue;
+          cCnt++;
+          sCnt += Math.round(toN(r[6]));
+          yabaSum += toN(r[13]);
+        }
+        if (cCnt > 0) {
+          document.getElementById('card4Val').textContent = `${cCnt.toLocaleString('th-TH')} คดี (${sCnt.toLocaleString('th-TH')} ราย)`;
+          document.getElementById('card4Sub').textContent = `ยาบ้า ${(yabaSum / 1e6).toFixed(2)} ล้านเม็ด`;
           ok++;
         }
       } catch (e) {}
