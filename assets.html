@@ -500,38 +500,25 @@
       <!-- TAB 1: DUPLICATE CHECKER -->
       <div id="pane-duplicates" class="p-5 space-y-4">
         <!-- Duplicate Summary Strip -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div class="rounded-xl bg-rose-50/80 border border-rose-200 p-3 flex items-center justify-between">
-            <div>
-              <div class="font-bold text-rose-800">ซ้ำความเสี่ยงสูงมาก</div>
-              <div class="text-rose-700/80 mt-0.5">สภ. + เลขคดี + ยอดเงิน ตรงกัน</div>
-            </div>
-            <span id="dupHighBadge" class="text-lg font-extrabold text-rose-700 tabular-nums">0</span>
-          </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div class="rounded-xl bg-orange-50/80 border border-orange-200 p-3 flex items-center justify-between">
             <div>
-              <div class="font-bold text-orange-900">เลขคดีซ้ำใน สภ. เดียวกัน</div>
-              <div class="text-orange-800/80 mt-0.5">อาจลงแยกทรัพย์หรือลงซ้ำ 2 คน</div>
+              <div class="font-bold text-orange-900">กลุ่มเลขคดีซ้ำ (ใน สภ. เดียวกัน)</div>
+              <div class="text-orange-800/80 mt-0.5">ตรวจสอบเฉพาะรายการที่มีเลขคดีเดียวกันซ้ำตั้งแต่ 2 รายการขึ้นไป</div>
             </div>
             <span id="dupCaseBadge" class="text-lg font-extrabold text-orange-800 tabular-nums">0</span>
           </div>
-          <div class="rounded-xl bg-amber-50/80 border border-amber-200 p-3 flex items-center justify-between">
+          <div class="rounded-xl bg-slate-50/90 border border-slate-200 p-3 flex items-center justify-between">
             <div>
-              <div class="font-bold text-amber-900">ยอดเงิน + วันที่ + สภ. ซ้ำกัน</div>
-              <div class="text-amber-800/80 mt-0.5">เลขคดีต่างกันแต่วันและยอดตรงกัน</div>
+              <div class="font-bold text-slate-800">จำนวนรายการทั้งหมดในกลุ่มเลขคดีซ้ำ</div>
+              <div class="text-slate-500 mt-0.5">นับรวมทุกแถวที่เลขคดีซ้ำกันใน สภ. เดียวกัน</div>
             </div>
-            <span id="dupAmtBadge" class="text-lg font-extrabold text-amber-800 tabular-nums">0</span>
+            <span id="dupRowTotalBadge" class="text-lg font-extrabold text-slate-800 tabular-nums">0</span>
           </div>
         </div>
 
         <!-- Duplicate Filters -->
         <div class="flex flex-wrap items-center gap-2.5">
-          <select id="dupTypeFilter" class="text-xs px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-medium">
-            <option value="all">ทุกระดับความเสี่ยงซ้ำ</option>
-            <option value="high">ซ้ำสูงมาก (สภ. + เลขคดี + ยอดเงินตรงกัน)</option>
-            <option value="case">เลขคดีซ้ำใน สภ. เดียวกัน</option>
-            <option value="amount">ยอดเงิน + วันที่ + สภ. ซ้ำกัน</option>
-          </select>
           <select id="dupProvFilter" class="text-xs px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-medium">
             <option value="all">ทุก ภ.จว. / หน่วย</option>
           </select>
@@ -833,7 +820,6 @@
 
     function detectDuplicates() {
       const byCase = new Map();
-      const byAmtDate = new Map();
 
       state.records.forEach(r => {
         const nc = normCaseNo(r.caseNo);
@@ -842,66 +828,24 @@
           if (!byCase.has(k)) byCase.set(k, []);
           byCase.get(k).push(r);
         }
-        if (r.totalVal > 0 && r.day > 0) {
-          const k2 = `${r.province}||${r.station}||${r.day}||${r.month}||${r.totalVal}`;
-          if (!byAmtDate.has(k2)) byAmtDate.set(k2, []);
-          byAmtDate.get(k2).push(r);
-        }
       });
 
       const groups = [];
-      const highRowPairs = new Set();
-
-      // 1. Check same case groups (split into 'high' if identical non-zero amount exists, else 'case')
       for (const [key, list] of byCase.entries()) {
         if (list.length < 2) continue;
         const [province, station, caseNo] = key.split('||');
-        const valCounts = {};
-        let hasSameNonZeroAmt = false;
-        list.forEach(r => {
-          if (r.totalVal > 0) {
-            valCounts[r.totalVal] = (valCounts[r.totalVal] || 0) + 1;
-            if (valCounts[r.totalVal] > 1) hasSameNonZeroAmt = true;
-          }
-        });
-        const type = hasSameNonZeroAmt ? 'high' : 'case';
-        if (type === 'high') {
-          list.forEach(r => highRowPairs.add(`${r.province}||${r.station}||${r.day}||${r.month}||${r.totalVal}`));
-        }
         groups.push({
-          type,
+          type: 'case',
           province,
           station,
           title: `เลขคดี ${caseNo} (${list.length} รายการ)`,
-          reason: type === 'high'
-            ? 'พบ สภ. + เลขคดี + ยอดเงิน ตรงกัน (ความเสี่ยงลงซ้ำสูงมาก)'
-            : 'พบเลขคดีซ้ำใน สภ. เดียวกัน (ตรวจสอบว่าลงแยกทรัพย์หรือลงซ้ำ 2 คน)',
+          reason: 'พบเลขคดีซ้ำใน สภ. เดียวกัน',
           rows: list,
           totalAmount: list.reduce((s, x) => s + x.totalVal, 0)
         });
       }
 
-      // 2. Check same station + date + amount (excluding already flagged exact high groups)
-      for (const [key, list] of byAmtDate.entries()) {
-        if (list.length < 2) continue;
-        if (highRowPairs.has(key)) continue;
-        // Skip if all rows share the exact same caseNo (already in byCase)
-        const distinctCases = new Set(list.map(r => normCaseNo(r.caseNo)));
-        if (distinctCases.size === 1) continue;
-        const [province, station, day, month, val] = key.split('||');
-        groups.push({
-          type: 'amount',
-          province,
-          station,
-          title: `ยอด ${fmtBaht(Number(val))} บาท วันที่ ${day} ${MONTH_META[month]?.short || month} (${list.length} รายการ)`,
-          reason: 'พบ สภ. + วันที่ + ยอดเงิน ตรงกันแต่เลขคดีต่างกัน (ตรวจสอบการลงซ้ำหรือพิมพ์เลขคดีคลาดเคลื่อน)',
-          rows: list,
-          totalAmount: list.reduce((s, x) => s + x.totalVal, 0)
-        });
-      }
-
-      const rank = { high: 0, case: 1, amount: 2 };
-      groups.sort((a, b) => rank[a.type] - rank[b.type] || b.totalAmount - a.totalAmount);
+      groups.sort((a, b) => b.rows.length - a.rows.length || b.totalAmount - a.totalAmount);
       return groups;
     }
 
@@ -1493,13 +1437,12 @@
 
     function renderDuplicatesPane() {
       const allDups = detectDuplicates();
-      document.getElementById('dupHighBadge').textContent = allDups.filter(d => d.type === 'high').length;
-      document.getElementById('dupCaseBadge').textContent = allDups.filter(d => d.type === 'case').length;
-      document.getElementById('dupAmtBadge').textContent = allDups.filter(d => d.type === 'amount').length;
+      document.getElementById('dupCaseBadge').textContent = allDups.length;
+      const totalRows = allDups.reduce((s, g) => s + g.rows.length, 0);
+      document.getElementById('dupRowTotalBadge').textContent = totalRows;
 
       const q = state.dupSearch.trim().toLowerCase();
       const filtered = allDups.filter(g => {
-        if (state.dupType !== 'all' && g.type !== state.dupType) return false;
         if (state.dupProv !== 'all' && g.province !== state.dupProv) return false;
         if (q) {
           const hay = `${g.province} ${g.station} ${g.title} ${g.rows.map(r => r.caseNo).join(' ')}`.toLowerCase();
@@ -1510,14 +1453,12 @@
 
       const container = document.getElementById('dupGroupsContainer');
       if (!filtered.length) {
-        container.innerHTML = `<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-6 text-center text-sm font-semibold text-emerald-800">ไม่พบรายการที่เข้าข่ายบันทึกซ้ำตามเงื่อนไขที่เลือก</div>`;
+        container.innerHTML = `<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-6 text-center text-sm font-semibold text-emerald-800">ไม่พบเลขคดีซ้ำตามเงื่อนไขที่เลือก</div>`;
         return;
       }
 
       const badgeMap = {
-        high: { text: 'ซ้ำสูงมาก', cls: 'bg-rose-600 text-white', border: 'border-rose-300 bg-rose-50/30' },
-        case: { text: 'เลขคดีซ้ำ', cls: 'bg-orange-500 text-white', border: 'border-orange-200 bg-orange-50/20' },
-        amount: { text: 'ยอด+วันที่ซ้ำ', cls: 'bg-amber-500 text-white', border: 'border-amber-200 bg-amber-50/20' }
+        case: { text: 'เลขคดีซ้ำ', cls: 'bg-orange-500 text-white', border: 'border-orange-200 bg-orange-50/20' }
       };
 
       container.innerHTML = filtered.map(g => {
@@ -1803,7 +1744,6 @@
         document.getElementById('sec-audit').scrollIntoView({ behavior: 'smooth' });
       });
 
-      document.getElementById('dupTypeFilter').addEventListener('change', (e) => { state.dupType = e.target.value; renderDuplicatesPane(); });
       document.getElementById('dupProvFilter').addEventListener('change', (e) => { state.dupProv = e.target.value; renderDuplicatesPane(); });
       document.getElementById('dupSearchInput').addEventListener('input', (e) => { state.dupSearch = e.target.value; renderDuplicatesPane(); });
 
@@ -1830,8 +1770,7 @@
         showToast('ล้างตัวกรองระดับ สภ. เรียบร้อยแล้ว');
       });
       document.getElementById('resetDupFiltersBtn').addEventListener('click', () => {
-        state.dupType = 'all'; state.dupProv = 'all'; state.dupSearch = '';
-        document.getElementById('dupTypeFilter').value = 'all';
+        state.dupProv = 'all'; state.dupSearch = '';
         document.getElementById('dupProvFilter').value = 'all';
         document.getElementById('dupSearchInput').value = '';
         renderDuplicatesPane();
@@ -1904,7 +1843,7 @@
         const dups = detectDuplicates();
         const rows = [];
         dups.forEach((g, idx) => {
-          g.rows.forEach(r => rows.push([idx + 1, g.type, g.reason, r.row, r.province, r.station, formatThaiDate(r), r.caseNo, r.exVal, r.relVal, r.totalVal]));
+          g.rows.forEach(r => rows.push([idx + 1, 'เลขคดีซ้ำ', g.reason, r.row, r.province, r.station, formatThaiDate(r), r.caseNo, r.exVal, r.relVal, r.totalVal]));
         });
         downloadCSV('ppr3_assets_duplicates_check.csv',
           ['กลุ่มที่', 'ระดับซ้ำ', 'สาเหตุ', 'แถวชีต', 'ภ.จว.', 'สน./สภ.', 'วันที่', 'เลขคดี', 'ของกลาง', 'เกี่ยวเนื่อง', 'รวมมูลค่า'],
