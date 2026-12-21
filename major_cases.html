@@ -195,9 +195,18 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <button type="button" id="toggleCaptureBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors">
+          <span id="headerSyncBadge" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70 tabular-nums">
+            <span id="headerSyncDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span id="headerSyncText">กำลังซิงก์ข้อมูลสด...</span>
+          </span>
+          <button type="button" id="topSyncBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-[#0F294A] text-white hover:bg-[#1B3B66] active:scale-[0.98] transition-all shadow-xs">
+            <i data-lucide="refresh-cw" id="topSyncIcon" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">ซิงก์ข้อมูลสด</span>
+            <span class="sm:hidden">ซิงก์</span>
+          </button>
+          <button type="button" id="toggleCaptureBtn" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors" title="โหมดเต็มจอแคปภาพ">
             <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
-            <span class="hidden sm:inline">โหมดเต็มจอแคปภาพ</span>
+            <span class="hidden xl:inline">โหมดเต็มจอแคปภาพ</span>
           </button>
         </div>
       </div>
@@ -1071,6 +1080,11 @@
       document.getElementById('closeMobileDrawerBtn').addEventListener('click', closeDrawer);
       backdrop.addEventListener('click', closeDrawer);
 
+      // Manual live sync button
+      document.getElementById('topSyncBtn').addEventListener('click', () => {
+        syncMajorCasesLive({ manual: true });
+      });
+
       // Capture mode
       document.getElementById('toggleCaptureBtn').addEventListener('click', () => {
         document.body.classList.toggle('capture-mode');
@@ -1225,12 +1239,24 @@
       });
     }
 
-    async function syncMajorCasesLive() {
+    async function syncMajorCasesLive(opts = {}) {
       if (!LIVE_SHEET_ID) return;
+      const manual = Boolean(opts.manual);
       const dot = document.getElementById('sidebarSyncDot');
       const txt = document.getElementById('sidebarSyncText');
+      const hDot = document.getElementById('headerSyncDot');
+      const hTxt = document.getElementById('headerSyncText');
+      const hBadge = document.getElementById('headerSyncBadge');
+      const btn = document.getElementById('topSyncBtn');
+      const icon = document.getElementById('topSyncIcon');
+
       if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
       if (txt) txt.textContent = 'กำลังซิงก์ข้อมูลสดจาก Google Sheets...';
+      if (hDot) hDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse';
+      if (hTxt) hTxt.textContent = 'กำลังซิงก์ข้อมูลสด...';
+      if (hBadge) hBadge.className = 'hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/70 tabular-nums';
+      if (btn) btn.disabled = true;
+      if (icon) icon.classList.add('animate-spin');
       try {
         const rows = await fetchGvizJsonp(LIVE_SHEET_ID, LIVE_SHEET_NAME);
         const parsed = [];
@@ -1310,10 +1336,21 @@
           const nowTh = new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
           if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
           if (txt) txt.textContent = `ซิงก์สดแล้ว (${parsed.length} คดี) • ${nowTh} น.`;
+          if (hDot) hDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+          if (hTxt) hTxt.textContent = `ซิงก์สดล่าสุด ${nowTh} น. (${parsed.length} คดี)`;
+          if (hBadge) hBadge.className = 'hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70 tabular-nums';
+          if (manual) showToast(`ซิงก์ข้อมูลสดสำเร็จแล้ว (${parsed.length} คดี) ณ เวลา ${nowTh} น.`);
         }
       } catch (err) {
-        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-        if (txt) txt.textContent = `แสดงข้อมูลล่าสุด (${state.cases.length} คดี)`;
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        if (txt) txt.textContent = `แสดงข้อมูลสำรอง (${state.cases.length} คดี)`;
+        if (hDot) hDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+        if (hTxt) hTxt.textContent = `แสดงข้อมูลสำรอง (${state.cases.length} คดี)`;
+        if (hBadge) hBadge.className = 'hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200/70 tabular-nums';
+        if (manual) showToast('ไม่สามารถเชื่อมต่อ Google Sheets ได้ในขณะนี้ (แสดงข้อมูลสำรอง)');
+      } finally {
+        if (btn) btn.disabled = false;
+        if (icon) icon.classList.remove('animate-spin');
       }
     }
 
