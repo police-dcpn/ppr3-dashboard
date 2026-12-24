@@ -7667,9 +7667,10 @@
         { id: 'investigation', name: 'จับกุม กก.สืบสวน 2570', href: 'investigation.html', icon: 'shield-check' },
         { id: 'conspiracy', name: 'คดีสมคบฯ (คณะอนุฯ 2570)', href: 'conspiracy.html', icon: 'scale' },
         { id: 'assets', name: 'ผลการยึดทรัพย์ 2570', href: 'assets.html', icon: 'landmark' },
-        { id: 'major_cases', name: 'คดียาเสพติดรายสำคัญ 2570', href: 'major_cases.html', icon: 'siren' }
+        { id: 'major_cases', name: 'คดียาเสพติดรายสำคัญ 2570', href: 'major_cases.html', icon: 'siren' },
+        { id: 'one_sv_two_cases', name: '1 สว./ 2 คดีสมคบ 2570', href: 'one_sv_two_cases.html', icon: 'user-check' }
       ];
-      document.getElementById('topicCountBadge').textContent = '4 เรื่อง';
+      document.getElementById('topicCountBadge').textContent = '5 เรื่อง';
       container.innerHTML = navItems.map(item => {
         const active = item.id === 'investigation';
         const isHome = item.id === 'home';
