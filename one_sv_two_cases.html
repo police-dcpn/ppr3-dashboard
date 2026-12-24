@@ -291,11 +291,20 @@
         </div>
       </div>
 
-      <!-- Horizontal Ranking Bar Chart (Exact Classic Layout) -->
+      <!-- Horizontal Ranking Bar Chart (with Toggle for All vs Approved Cases Only) -->
       <div class="glass-card rounded-2xl p-6 mb-7">
-        <div class="flex items-center gap-2 mb-4">
-          <i data-lucide="bar-chart-3" class="w-5 h-5 text-slate-500"></i>
-          <h3 id="chartTitle" class="text-lg font-bold text-slate-800">อันดับผลการดำเนินงาน (ระดับ สภ.)</h3>
+        <div class="flex flex-wrap items-center gap-3 mb-4">
+          <div class="flex items-center gap-2">
+            <i data-lucide="bar-chart-3" class="w-5 h-5 text-indigo-600"></i>
+            <h3 id="chartTitle" class="text-lg font-bold text-slate-800">อันดับผลการดำเนินงาน (ระดับ สภ.)</h3>
+          </div>
+          <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200/90 text-xs">
+            <button type="button" id="chartModeAllBtn" class="px-3 py-1.5 rounded-lg font-bold bg-white text-indigo-700 shadow-sm transition-all">ทั้งหมดที่รายงาน</button>
+            <button type="button" id="chartModeApprovedBtn" class="px-3 py-1.5 rounded-lg font-semibold text-slate-500 hover:text-emerald-700 transition-all flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span>คดีที่ได้รับอนุมัติจากคณะอนุฯ</span>
+            </button>
+          </div>
         </div>
         <div id="rankingBars" class="space-y-3 max-h-96 overflow-y-auto custom-scrollbar pr-2"></div>
       </div>
@@ -553,6 +562,7 @@
 
     const state = {
       activeTab: 'sheet1',
+      chartMode: 'all',
       sortKey: 'default',
       sortDir: 'asc',
       reportSheetId: INITIAL_DATA.reportSheetId,
@@ -608,7 +618,7 @@
 
       const acc1 = {};
       PROVINCE_ORDER.filter(p => p !== 'บก.สส.ภ.3').forEach(p => {
-        acc1[p] = { province: p, total_staff: 0, target_cases: 0, recorded: 0, done_c1: 0, done_c2: 0, includedList: [] };
+        acc1[p] = { province: p, total_staff: 0, target_cases: 0, recorded: 0, done_c1: 0, done_c2: 0, approved_c1: 0, approved_c2: 0, includedList: [] };
       });
       const acc2 = {};
 
@@ -644,6 +654,8 @@
               recorded: 0,
               done_c1: 0,
               done_c2: 0,
+              approved_c1: 0,
+              approved_c2: 0,
               includedList: []
             };
           }
@@ -652,16 +664,20 @@
           acc2[key].recorded += 1;
           if (hasC1) acc2[key].done_c1 += 1;
           if (hasC2) acc2[key].done_c2 += 1;
+          if (entry.c1Approved) acc2[key].approved_c1 += 1;
+          if (entry.c2Approved) acc2[key].approved_c2 += 1;
           acc2[key].includedList.push(entry);
         } else {
           if (!acc1[o.prov]) {
-            acc1[o.prov] = { province: o.prov, total_staff: 0, target_cases: 0, recorded: 0, done_c1: 0, done_c2: 0, includedList: [] };
+            acc1[o.prov] = { province: o.prov, total_staff: 0, target_cases: 0, recorded: 0, done_c1: 0, done_c2: 0, approved_c1: 0, approved_c2: 0, includedList: [] };
           }
           acc1[o.prov].total_staff += 1;
           acc1[o.prov].target_cases += (o.target || 2);
           acc1[o.prov].recorded += 1;
           if (hasC1) acc1[o.prov].done_c1 += 1;
           if (hasC2) acc1[o.prov].done_c2 += 1;
+          if (entry.c1Approved) acc1[o.prov].approved_c1 += 1;
+          if (entry.c2Approved) acc1[o.prov].approved_c2 += 1;
           acc1[o.prov].includedList.push(entry);
         }
       });
@@ -669,13 +685,19 @@
       state.sheet1Data = PROVINCE_ORDER.filter(p => p !== 'บก.สส.ภ.3').map(p => {
         const it = acc1[p];
         const done = it.done_c1 + it.done_c2;
+        const appDone = it.approved_c1 + it.approved_c2;
         it.percent = it.target_cases > 0 ? (done / it.target_cases) * 100 : 0;
+        it.approved_done = appDone;
+        it.approved_percent = it.target_cases > 0 ? (appDone / it.target_cases) * 100 : 0;
         return it;
       });
 
       state.sheet2Data = Object.values(acc2).map(it => {
         const done = it.done_c1 + it.done_c2;
+        const appDone = it.approved_c1 + it.approved_c2;
         it.percent = it.target_cases > 0 ? (done / it.target_cases) * 100 : 0;
+        it.approved_done = appDone;
+        it.approved_percent = it.target_cases > 0 ? (appDone / it.target_cases) * 100 : 0;
         return it;
       });
     }
@@ -735,22 +757,36 @@
       const modeLabel = isS1 ? 'ระดับ สภ.' : 'ระดับ กก.สส.';
       const sortedByPct = [...data].sort((a, b) => b.percent - a.percent);
 
-      // Ranking Horizontal Bars
+      // Ranking Horizontal Bars (All Reported vs Approved Only)
+      const isAppMode = state.chartMode === 'approved';
+      document.getElementById('chartModeAllBtn').className = !isAppMode
+        ? 'px-3 py-1.5 rounded-lg font-bold bg-white text-indigo-700 shadow-sm transition-all'
+        : 'px-3 py-1.5 rounded-lg font-semibold text-slate-500 hover:text-indigo-700 transition-all';
+      document.getElementById('chartModeApprovedBtn').className = isAppMode
+        ? 'px-3 py-1.5 rounded-lg font-bold bg-emerald-600 text-white shadow-sm transition-all flex items-center gap-1.5'
+        : 'px-3 py-1.5 rounded-lg font-semibold text-slate-500 hover:text-emerald-700 transition-all flex items-center gap-1.5';
+
       document.getElementById('chartTitle').textContent = `อันดับผลการดำเนินงาน (${modeLabel})`;
-      document.getElementById('rankingBars').innerHTML = sortedByPct.map(it => {
+      const chartList = [...data].sort((a, b) => (isAppMode ? b.approved_percent - a.approved_percent : b.percent - a.percent));
+      document.getElementById('rankingBars').innerHTML = chartList.map(it => {
         const label = isS1 ? it.province : (it.raw_unit || it.unit);
-        const barColor = it.percent > 50
+        const pctVal = isAppMode ? it.approved_percent : it.percent;
+        const doneCnt = isAppMode ? it.approved_done : (it.done_c1 + it.done_c2);
+        const barColor = pctVal > 50
           ? 'bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_2px_8px_rgba(16,185,129,0.45)]'
-          : (it.percent >= 20
+          : (pctVal >= 20
             ? 'bg-gradient-to-r from-amber-500 to-orange-400 shadow-[0_2px_8px_rgba(245,158,11,0.45)]'
             : 'bg-gradient-to-r from-rose-500 to-red-400 shadow-[0_2px_8px_rgba(244,63,94,0.40)]');
+        const tip = isAppMode
+          ? `${label}: อนุมัติแล้ว ${doneCnt} / เป้า ${it.target_cases} คดี (${pctVal.toFixed(2)}%)`
+          : `${label}: รายงานแล้ว ${doneCnt} / เป้า ${it.target_cases} คดี (${pctVal.toFixed(2)}%)`;
         return `
-          <div class="flex items-center gap-3">
-            <div class="w-40 sm:w-44 text-xs font-bold text-slate-700 truncate text-right" title="${escapeHtml(label)}">${escapeHtml(label)}</div>
+          <div class="flex items-center gap-3" title="${escapeHtml(tip)}">
+            <div class="w-40 sm:w-44 text-xs font-bold text-slate-700 truncate text-right">${escapeHtml(label)}</div>
             <div class="flex-1 h-3.5 bg-slate-200/70 rounded-full overflow-hidden shadow-inner">
-              <div class="h-full rounded-full transition-all duration-700 ${barColor}" style="width: ${Math.max(it.percent, it.percent > 0 ? 2 : 0.8).toFixed(1)}%"></div>
+              <div class="h-full rounded-full transition-all duration-700 ${barColor}" style="width: ${Math.max(pctVal, pctVal > 0 ? 2 : 0.8).toFixed(1)}%"></div>
             </div>
-            <div class="w-14 text-xs font-extrabold text-slate-800 text-right tabular-nums">${it.percent.toFixed(1)}%</div>
+            <div class="w-14 text-xs font-extrabold text-slate-800 text-right tabular-nums">${pctVal.toFixed(1)}%</div>
           </div>
         `;
       }).join('');
@@ -1190,6 +1226,8 @@
       bd.addEventListener('click', closeDr);
 
       // Tabs
+      document.getElementById('chartModeAllBtn').addEventListener('click', () => { state.chartMode = 'all'; renderAll(); });
+      document.getElementById('chartModeApprovedBtn').addEventListener('click', () => { state.chartMode = 'approved'; renderAll(); });
       document.getElementById('tabSheet1Btn').addEventListener('click', () => { state.activeTab = 'sheet1'; state.sortKey = 'default'; state.sortDir = 'asc'; renderAll(); });
       document.getElementById('tabSheet2Btn').addEventListener('click', () => { state.activeTab = 'sheet2'; state.sortKey = 'default'; state.sortDir = 'asc'; renderAll(); });
 
